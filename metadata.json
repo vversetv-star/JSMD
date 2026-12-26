@@ -1,0 +1,6 @@
+{
+  "name": "JNSP Mysterious Drawing",
+  "description": "3D superhero drawing, coloring, customization, and creative adventure studio featuring Blue Master, Red Master, Mecha Destroyer, and Dark Warrior.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

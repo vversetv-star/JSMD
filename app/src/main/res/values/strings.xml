@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">JNSP Mysterious Drawing</string>
+    <string name="app_short_name">JSMD</string>
+    <string name="brand_name">JNSP GAMES &amp; ADVENTURES</string>
+    <string name="home_subtitle">YOUR SUPERHERO ART ADVENTURE!</string>
+    <string name="nav_home">HOME</string>
+    <string name="nav_draw">DRAW</string>
+    <string name="nav_heroes">HEROES</string>
+    <string name="nav_worlds">WORLDS</string>
+    <string name="nav_gallery">GALLERY</string>
+    <string name="cd_hero_portrait">%1$s superhero portrait</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_sound_toggle">Toggle sound effects and music</string>
+    <string name="cd_save_artwork">Save artwork to gallery</string>
+    <string name="cd_export_artwork">Export artwork as PNG</string>
+</resources>
