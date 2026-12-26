@@ -57,6 +57,12 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Ensure Safe Env Template Exists
+        run: |
+          if [ ! -f .env ] && [ -f .env.example ]; then
+            cp .env.example .env
+          fi
+
       - name: Ensure Gradle Wrapper Executable
         run: |
           if [ -f gradlew ]; then
@@ -65,7 +71,13 @@ jobs:
 
       - name: Build Android APK
         run: |
-          ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+          ./gradlew \
+            --no-daemon \
+            --no-configuration-cache \
+            --stacktrace \
+            -Dorg.gradle.configuration-cache=false \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" \
+            :app:testDebugUnitTest :app:assembleDebug
 
       - name: Verify APK
         run: |
@@ -80,3 +92,11 @@ jobs:
           name: JSMD-Drawing-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+      - name: Upload Gradle Diagnostic Reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-reports
+          path: build/reports/
+          if-no-files-found: ignore
