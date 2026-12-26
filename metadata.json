@@ -1,6 +1,6 @@
 {
-  "name": "JNSP Mysterious Drawing",
-  "description": "3D superhero drawing, coloring, customization, and creative adventure studio featuring Blue Master, Red Master, Mecha Destroyer, and Dark Warrior.",
+  "name": "JNSP Mysterious Universe",
+  "description": "Futuristic superhero drawing, coloring, superpower arena, fusion lab, mini games, video lessons, and 20-world creative universe featuring 22 heroes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

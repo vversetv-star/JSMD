@@ -35,6 +35,10 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,12 @@ fun SettingsScreen(
     onMusicVolumeChange: (Float) -> Unit = {},
     onSfxVolumeChange: (Float) -> Unit = {},
     onTestSfx: () -> Unit = {},
+    onToggleAnimations: (Boolean) -> Unit = {},
+    onToggleReducedMotion: (Boolean) -> Unit = {},
+    onLanguageChange: (String) -> Unit = {},
+    onDrawingSensitivityChange: (Float) -> Unit = {},
+    onClearUniverseData: () -> Unit = {},
+    onOpenOwnerAdmin: () -> Unit = {},
     onDefaultBgChange: (CanvasBackground) -> Unit,
     onReplayTutorial: () -> Unit,
     onReplayIntro: () -> Unit = {},
@@ -74,10 +84,12 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    var showClearConfirm by remember { mutableStateOf(false) }
 
     CosmicBackdrop(
         accentPrimary = ElectricBlue,
         accentSecondary = ShadowPurple,
+        animate = settings.animationsEnabled && !settings.reducedMotion,
         modifier = modifier
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -90,7 +102,7 @@ fun SettingsScreen(
                 IconButton(onClick = onBack, modifier = Modifier.testTag("settings_back_btn")) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
                 }
-                Text("SETTINGS", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                Text("SETTINGS & ACCESSIBILITY", style = MaterialTheme.typography.titleLarge, color = Color.White)
             }
 
             LazyColumn(
@@ -113,7 +125,7 @@ fun SettingsScreen(
                                     .clip(RoundedCornerShape(16.dp))
                             )
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("JNSP MYSTERIOUS DRAWING", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
+                                Text("JNSP MYSTERIOUS UNIVERSE", style = MaterialTheme.typography.titleLarge, color = Color.White, fontWeight = FontWeight.Bold)
                                 Text("JSMD • JNSP GAMES & ADVENTURES", style = MaterialTheme.typography.labelSmall, color = MechaCyan)
                                 Text("$totalStars Stars  •  $savedArtCount Artworks  •  $unlockedBadges Badges", style = MaterialTheme.typography.bodyMedium, color = RadiantGold)
                             }
@@ -214,6 +226,50 @@ fun SettingsScreen(
                     }
                 }
 
+                // Accessibility, Animations, Language & Drawing Sensitivity
+                item {
+                    GlowingCard(accentColor = MechaCyan) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Accessibility & Controls", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Animations", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                                    Text("Floating cards, arena bursts & cosmic stars", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                                Switch(checked = settings.animationsEnabled, onCheckedChange = onToggleAnimations)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Reduced Motion", style = MaterialTheme.typography.bodyLarge, color = Color.White)
+                                    Text("Calmer transitions for comfortable viewing", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                                Switch(checked = settings.reducedMotion, onCheckedChange = onToggleReducedMotion)
+                            }
+                            Text("Language Preference", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf("en" to "English", "ur" to "Roman Urdu").forEach { (code, label) ->
+                                    FilterChip(
+                                        selected = settings.languageCode == code,
+                                        onClick = { onLanguageChange(code) },
+                                        label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    )
+                                }
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("Brush Feel", style = MaterialTheme.typography.labelSmall, color = MechaCyan, modifier = Modifier.width(64.dp))
+                                Slider(
+                                    value = settings.drawingSensitivity,
+                                    onValueChange = onDrawingSensitivityChange,
+                                    valueRange = 0.6f..1.8f,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("${String.format(java.util.Locale.US, "%.1f", settings.drawingSensitivity)}x", style = MaterialTheme.typography.labelSmall, color = Color.White, modifier = Modifier.width(34.dp))
+                            }
+                        }
+                    }
+                }
+
                 // Default Canvas Background
                 item {
                     GlowingCard(accentColor = ShadowPurple) {
@@ -236,16 +292,23 @@ fun SettingsScreen(
                     }
                 }
 
-                // Tutorial & Privacy Note
+                // Guide, Owner Panel & Data Management
                 item {
                     GlowingCard(accentColor = RadiantGold) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Guide & Safety", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Guide, Owner Panel & Safety", style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
                             Text(
-                                "All drawings, hero customizations, and stars are stored privately on this device. No account or internet connection is required.",
+                                "All drawings, fusions, hero customizations, and stars stay privately on this device.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextSecondary
                             )
+                            Button(
+                                onClick = onOpenOwnerAdmin,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_owner_panel")
+                            ) {
+                                Text("OPEN OWNER / ADMIN PANEL", style = MaterialTheme.typography.labelLarge)
+                            }
                             Button(
                                 onClick = onReplayTutorial,
                                 shape = RoundedCornerShape(14.dp),
@@ -275,10 +338,38 @@ fun SettingsScreen(
                                     Text("CHANNEL", style = MaterialTheme.typography.labelSmall)
                                 }
                             }
+                            OutlinedButton(
+                                onClick = { showClearConfirm = true },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("settings_clear_data")
+                            ) {
+                                Text("RESET FUSIONS & MINI-GAME PROGRESS", color = Color(0xFFFF5A70), style = MaterialTheme.typography.labelSmall)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showClearConfirm = false },
+            containerColor = com.example.ui.theme.CosmicSurface,
+            title = { Text("Reset Universe Progress?", color = Color.White) },
+            text = { Text("This clears saved fusions, arena test count, daily challenge checks, and mini-game stats. Your saved artworks, custom heroes, and Secret Hero unlock will be preserved!", color = TextSecondary) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearUniverseData()
+                        showClearConfirm = false
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFFFF2A4B))
+                ) { Text("RESET") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showClearConfirm = false }) { Text("Cancel", color = Color.White) }
+            }
+        )
     }
 }

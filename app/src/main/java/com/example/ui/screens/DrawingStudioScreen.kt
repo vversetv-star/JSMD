@@ -157,6 +157,8 @@ fun DrawingStudioScreen(
     overrideIsPreMadeOutline: Boolean = false,
     referenceSketchRes: Int? = null,
     startInDrawReferenceMode: Boolean = false,
+    initialDrawingSubject: com.example.data.model.DrawingSubject? = null,
+    drawingSensitivity: Float = 1.0f,
     onSaveArtwork: (existingId: Long?, title: String, heroKey: String, worldId: String, template: TemplateKind, bg: CanvasBackground, isMagic: Boolean, collection: String, bitmap: Bitmap) -> Unit,
     onExportPng: (title: String, bitmap: Bitmap) -> Unit,
     onSharePng: (title: String, bitmap: Bitmap) -> Unit,
@@ -223,6 +225,9 @@ fun DrawingStudioScreen(
     var showSaveDialog by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     var showCustomColorDialog by remember { mutableStateOf(false) }
+    var showCategoryPicker by remember { mutableStateOf(false) }
+    var activeSubject by remember(initialDrawingSubject) { mutableStateOf(initialDrawingSubject) }
+    var activeDifficulty by remember { mutableStateOf(com.example.data.model.DrawingDifficulty.EASY) }
     var showReferencePane by remember(referenceSketchRes, startInDrawReferenceMode) {
         mutableStateOf(startInDrawReferenceMode && referenceSketchRes != null)
     }
@@ -231,19 +236,33 @@ fun DrawingStudioScreen(
     var showRefZoomDialog by remember { mutableStateOf(false) }
 
     val hero = JnspCatalog.hero(selectedHeroId)
-    val activeHeroKey = if (usingOverrideSource && !overrideHeroKey.isNullOrBlank()) overrideHeroKey else hero.id.routeKey
+    val activeHeroKey = when {
+        activeSubject != null -> "cat_${activeSubject!!.id}_${activeDifficulty.name.lowercase()}"
+        usingOverrideSource && !overrideHeroKey.isNullOrBlank() -> overrideHeroKey
+        else -> hero.id.routeKey
+    }
     val world = JnspCatalog.world(selectedWorldId)
     val mission = activeMissionId?.let { mid -> JnspCatalog.missions.firstOrNull { it.id == mid } }
 
-    var artworkTitle by remember {
-        mutableStateOf(editingArtworkTitle ?: overrideTitle ?: "${hero.name} Art")
+    var artworkTitle by remember(activeSubject, activeDifficulty) {
+        mutableStateOf(
+            activeSubject?.let { "${it.name} (${activeDifficulty.label})" }
+                ?: editingArtworkTitle
+                ?: overrideTitle
+                ?: "${hero.name} Art"
+        )
     }
     var collectionName by remember { mutableStateOf("My Heroes") }
 
     // Active transparent outline bitmap used BOTH for display AND for boundary-aware Fill Bucket!
     var activeOutlineBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(usingOverrideSource, overrideSourceDrawableRes, overrideSourceFilePath, selectedHeroId, selectedTemplate, activeVersion) {
-        activeOutlineBitmap = if (usingOverrideSource) {
+    LaunchedEffect(activeSubject, activeDifficulty, usingOverrideSource, overrideSourceDrawableRes, overrideSourceFilePath, selectedHeroId, selectedTemplate, activeVersion) {
+        activeOutlineBitmap = if (activeSubject != null) {
+            com.example.ui.components.DrawingTemplateRenderer.renderTemplate(
+                subject = activeSubject!!,
+                difficulty = activeDifficulty
+            )
+        } else if (usingOverrideSource) {
             if (overrideIsPreMadeOutline || activeVersion == DrawingVersion.ORIGINAL) {
                 TemplateGenerator.loadSourceBitmap(context, overrideSourceDrawableRes, overrideSourceFilePath)
             } else {
@@ -345,6 +364,15 @@ fun DrawingStudioScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            item {
+                FilterChip(
+                    selected = activeSubject != null,
+                    onClick = { showCategoryPicker = true },
+                    leadingIcon = { Icon(Icons.Filled.Layers, null, modifier = Modifier.size(16.dp)) },
+                    label = { Text(activeSubject?.let { "${it.name} (${activeDifficulty.label})" } ?: "Categories", style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.height(48.dp).testTag("draw_categories_btn")
+                )
+            }
             if (referenceSketchRes != null) {
                 item {
                     FilterChip(
@@ -405,10 +433,10 @@ fun DrawingStudioScreen(
                 )
             }
             items(JnspCatalog.heroes) { h ->
-                val selected = !usingOverrideSource && h.id == selectedHeroId
+                val selected = activeSubject == null && !usingOverrideSource && h.id == selectedHeroId
                 FilterChip(
                     selected = selected,
-                    onClick = { usingOverrideSource = false; selectedHeroId = h.id },
+                    onClick = { activeSubject = null; usingOverrideSource = false; selectedHeroId = h.id },
                     label = { Text(h.name.split(" ").first(), style = MaterialTheme.typography.labelSmall) },
                     colors = FilterChipDefaults.filterChipColors(selectedContainerColor = h.primaryColor.copy(alpha = 0.32f), selectedLabelColor = Color.White),
                     border = BorderStroke(1.dp, if (selected) h.primaryColor else CosmicBorder),
@@ -582,19 +610,19 @@ fun DrawingStudioScreen(
                                             BrushTool.STICKER -> Unit
                                             else -> {
                                                 engine.pushUndoSnapshot()
-                                                engine.strokeSegment(bp, bp, activeTool, selectedColor, brushSize, brushOpacity)
+                                                engine.strokeSegment(bp, bp, activeTool, selectedColor, brushSize * drawingSensitivity, brushOpacity)
                                                 onPlayStrokeSound()
                                             }
                                         }
                                     }
                                 }
-                                .pointerInput(activeTool, selectedColor, brushSize, brushOpacity) {
+                                .pointerInput(activeTool, selectedColor, brushSize, brushOpacity, drawingSensitivity) {
                                     detectDragGestures(
                                         onDragStart = { start ->
                                             if (activeTool != BrushTool.FILL && activeTool != BrushTool.EYEDROPPER && activeTool != BrushTool.STICKER) {
                                                 engine.pushUndoSnapshot()
                                                 val bp = toBitmapOffset(start)
-                                                engine.strokeSegment(bp, bp, activeTool, selectedColor, brushSize, brushOpacity)
+                                                engine.strokeSegment(bp, bp, activeTool, selectedColor, brushSize * drawingSensitivity, brushOpacity)
                                                 onPlayStrokeSound()
                                             }
                                         },
@@ -603,7 +631,7 @@ fun DrawingStudioScreen(
                                             if (activeTool != BrushTool.FILL && activeTool != BrushTool.EYEDROPPER && activeTool != BrushTool.STICKER) {
                                                 val prev = toBitmapOffset(change.previousPosition)
                                                 val cur = toBitmapOffset(change.position)
-                                                engine.strokeSegment(prev, cur, activeTool, selectedColor, brushSize, brushOpacity)
+                                                engine.strokeSegment(prev, cur, activeTool, selectedColor, brushSize * drawingSensitivity, brushOpacity)
                                             }
                                         }
                                     )
@@ -1033,6 +1061,82 @@ fun DrawingStudioScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showRefZoomDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showCategoryPicker) {
+        var pickedCategory by remember {
+            mutableStateOf(activeSubject?.category ?: com.example.data.model.DrawingCategory.ANIMALS)
+        }
+        val subjects = remember(pickedCategory) {
+            com.example.data.model.UniverseCatalog.drawingSubjects.filter { it.category == pickedCategory }
+        }
+        AlertDialog(
+            onDismissRequest = { showCategoryPicker = false },
+            containerColor = CosmicSurface,
+            title = { Text("Drawing Categories & Levels", color = MechaCyan, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Difficulty selector
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        com.example.data.model.DrawingDifficulty.entries.forEach { diff ->
+                            FilterChip(
+                                selected = activeDifficulty == diff,
+                                onClick = { activeDifficulty = diff },
+                                label = { Text(diff.label, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            )
+                        }
+                    }
+                    // Category selector row
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(com.example.data.model.DrawingCategory.entries) { cat ->
+                            FilterChip(
+                                selected = pickedCategory == cat,
+                                onClick = {
+                                    if (cat == com.example.data.model.DrawingCategory.SUPERHEROES) {
+                                        activeSubject = null
+                                        showOutline = true
+                                        showCategoryPicker = false
+                                    } else {
+                                        pickedCategory = cat
+                                    }
+                                },
+                                label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
+                                modifier = Modifier.height(48.dp)
+                            )
+                        }
+                    }
+                    // Subjects in category
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        subjects.chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                pair.forEach { subj ->
+                                    Button(
+                                        onClick = {
+                                            activeSubject = subj
+                                            usingOverrideSource = false
+                                            showOutline = true
+                                            bgMode = CanvasBackground.WHITE
+                                            showCategoryPicker = false
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (activeSubject?.id == subj.id) ElectricBlue else CosmicSurfaceElevated,
+                                            contentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp)
+                                    ) { Text(subj.name, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+                                }
+                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCategoryPicker = false }) { Text("Close", color = Color.White) }
             }
         )
     }

@@ -86,6 +86,9 @@ import java.util.Locale
 fun GalleryScreen(
     artworks: List<SavedArtworkEntity>,
     unlockedAchievementIds: Set<String>,
+    savedFusions: List<com.example.data.model.SavedFusion> = emptyList(),
+    onDeleteFusion: (String) -> Unit = {},
+    onOpenFusionLab: () -> Unit = {},
     onStartDrawing: () -> Unit,
     onEditArtwork: (SavedArtworkEntity) -> Unit,
     onRenameArtwork: (id: Long, newTitle: String, collection: String) -> Unit,
@@ -115,8 +118,8 @@ fun GalleryScreen(
         Column(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                 SectionHeader(
-                    title = "MY ART GALLERY",
-                    subtitle = "${artworks.size} saved drawings  •  ${unlockedAchievementIds.size}/${JnspCatalog.achievements.size} badges",
+                    title = "MY UNIVERSE GALLERY",
+                    subtitle = "${artworks.size} artworks  •  ${savedFusions.size} fusions  •  ${unlockedAchievementIds.size}/${JnspCatalog.achievements.size} badges",
                     accentColor = NeonGreen
                 )
             }
@@ -129,12 +132,17 @@ fun GalleryScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("MY ARTWORKS", style = MaterialTheme.typography.labelLarge) }
+                    text = { Text("ARTWORKS", style = MaterialTheme.typography.labelSmall) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("BADGES & REWARDS", style = MaterialTheme.typography.labelLarge) }
+                    text = { Text("FUSIONS (${savedFusions.size})", style = MaterialTheme.typography.labelSmall) }
+                )
+                Tab(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    text = { Text("BADGES", style = MaterialTheme.typography.labelSmall) }
                 )
             }
 
@@ -259,6 +267,43 @@ fun GalleryScreen(
                                                 Icon(Icons.Filled.Delete, contentDescription = "Delete artwork", tint = Color(0xFFFF5A70), modifier = Modifier.size(20.dp))
                                             }
                                         }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (selectedTab == 1) {
+                if (savedFusions.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                        GlowingCard(accentColor = ElectricBlue) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Filled.EmojiEvents, null, tint = RadiantGold, modifier = Modifier.size(56.dp))
+                                Text("No Saved Fusions Yet", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                                Text("Combine heroes in the Hero Power Fusion Lab to collect them here!", style = MaterialTheme.typography.bodyMedium, color = TextSecondary, textAlign = TextAlign.Center)
+                                Button(onClick = onOpenFusionLab, shape = RoundedCornerShape(14.dp), modifier = Modifier.height(48.dp)) {
+                                    Text("OPEN FUSION LAB")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(savedFusions, key = { it.id }) { fusion ->
+                            GlowingCard(accentColor = fusion.primaryColor) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                                    FusionOrbBadge(fusion, sizeDp = 52)
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(fusion.name, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                                        Text(fusion.parentNames.joinToString(" + "), style = MaterialTheme.typography.labelSmall, color = MechaCyan)
+                                        Text("Energy ${fusion.energyRating} • Speed ${fusion.speed}", style = MaterialTheme.typography.labelSmall, color = RadiantGold)
+                                    }
+                                    IconButton(onClick = { onDeleteFusion(fusion.id) }) {
+                                        Icon(Icons.Filled.Delete, contentDescription = "Delete fusion", tint = Color(0xFFFF5A70))
                                     }
                                 }
                             }

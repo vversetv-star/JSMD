@@ -229,6 +229,24 @@ class SoundEngine(context: Context) {
         playSfx(sfxMissionRewardId, gain = 0.80f, rate = 1.0f)
     }
 
+    fun playPowerEffect() {
+        if (!sfxEnabled || sfxVolume <= 0.01f) return
+        val rate = Random.nextFloat() * 0.24f + 0.92f
+        playSfx(sfxHeroSelectId, gain = 0.72f, rate = rate)
+        playSfx(sfxTransitionId, gain = 0.48f, rate = (rate * 1.15f).coerceAtMost(1.45f))
+    }
+
+    fun playArenaHit() {
+        if (!sfxEnabled || sfxVolume <= 0.01f) return
+        val rate = Random.nextFloat() * 0.22f + 1.05f
+        playSfx(sfxColorFillId, gain = 0.70f, rate = rate)
+    }
+
+    fun playFusionActivate() {
+        if (!sfxEnabled || sfxVolume <= 0.01f) return
+        playSfx(sfxSecretUnlockId, gain = 0.88f, rate = 1.04f)
+    }
+
     fun playSuccess() {
         playMissionReward()
     }

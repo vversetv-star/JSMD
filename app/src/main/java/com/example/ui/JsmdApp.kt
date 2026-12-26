@@ -114,6 +114,11 @@ object Routes {
     const val SECRET_HERO = "secret_hero"
     const val VIDEO_LESSONS = "video_lessons"
     const val CHANNEL = "channel"
+    const val SUPERPOWER_ARENA = "superpower_arena"
+    const val FUSION_LAB = "fusion_lab"
+    const val MINI_GAMES = "mini_games"
+    const val ACHIEVEMENTS = "achievements"
+    const val OWNER_ADMIN = "owner_admin"
 }
 
 private data class BottomNavDest(
@@ -239,7 +244,12 @@ fun JsmdApp(viewModel: JsmdViewModel) {
             Routes.VIDEO_LESSONS,
             Routes.GALLERY,
             Routes.CHANNEL,
-            Routes.SETTINGS -> MusicTrack.ADVENTURE
+            Routes.SETTINGS,
+            Routes.SUPERPOWER_ARENA,
+            Routes.FUSION_LAB,
+            Routes.MINI_GAMES,
+            Routes.ACHIEVEMENTS,
+            Routes.OWNER_ADMIN -> MusicTrack.ADVENTURE
             else -> MusicTrack.HOME
         }
         viewModel.soundEngine.setMusicTrack(targetTrack)
@@ -354,9 +364,12 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                     heroes = uiState.libraryHeroes,
                     totalStars = uiState.totalStars,
                     savedArtCount = uiState.artworks.size,
+                    savedFusionsCount = uiState.savedFusions.size,
                     completedMissions = uiState.completedMissionIds.size,
                     soundEnabled = uiState.settings.soundEffectsEnabled,
                     musicEnabled = uiState.settings.backgroundMusicEnabled,
+                    animationsEnabled = uiState.settings.animationsEnabled,
+                    reducedMotion = uiState.settings.reducedMotion,
                     secretHeroUnlocked = uiState.settings.secretHeroUnlocked,
                     onToggleSound = { viewModel.toggleSfx(!uiState.settings.soundEffectsEnabled) },
                     onToggleMusic = { viewModel.toggleMusic(!uiState.settings.backgroundMusicEnabled) },
@@ -374,6 +387,26 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                         navController.navigate(Routes.DRAW)
                     },
                     onOpenHeroes = { navigateTopLevel(Routes.HEROES) },
+                    onOpenSuperpowerArena = {
+                        viewModel.soundEngine.playClick()
+                        navController.navigate(Routes.SUPERPOWER_ARENA)
+                    },
+                    onOpenFusionLab = {
+                        viewModel.soundEngine.playClick()
+                        navController.navigate(Routes.FUSION_LAB)
+                    },
+                    onOpenMiniGames = {
+                        viewModel.soundEngine.playClick()
+                        navController.navigate(Routes.MINI_GAMES)
+                    },
+                    onOpenAchievements = {
+                        viewModel.soundEngine.playClick()
+                        navController.navigate(Routes.ACHIEVEMENTS)
+                    },
+                    onOpenOwnerAdmin = {
+                        viewModel.soundEngine.playClick()
+                        navController.navigate(Routes.OWNER_ADMIN)
+                    },
                     onOpenQuiz = {
                         viewModel.soundEngine.playClick()
                         navController.navigate(Routes.QUIZ)
@@ -586,6 +619,8 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                     overrideIsPreMadeOutline = drawLaunch.overrideIsPreMadeOutline,
                     referenceSketchRes = drawLaunch.referenceSketchRes,
                     startInDrawReferenceMode = drawLaunch.startInDrawReferenceMode,
+                    initialDrawingSubject = drawLaunch.initialDrawingSubject,
+                    drawingSensitivity = uiState.settings.drawingSensitivity,
                     onSaveArtwork = { existingId, title, heroKey, worldId, template, bg, isMagic, col, bmp ->
                         viewModel.saveArtwork(existingId, title, heroKey, worldId, template, bg, isMagic, col, bmp)
                     },
@@ -652,6 +687,7 @@ fun JsmdApp(viewModel: JsmdViewModel) {
             composable(Routes.MISSIONS) {
                 MissionsScreen(
                     completedMissionIds = uiState.completedMissionIds,
+                    dailyCompletedIds = uiState.dailyCompletedIds,
                     totalStars = uiState.totalStars,
                     onStartMission = { mission ->
                         viewModel.prepareDraw(
@@ -665,6 +701,26 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                         )
                         navController.navigate(Routes.DRAW)
                     },
+                    onStartDailyChallenge = { action ->
+                        when (action) {
+                            com.example.data.model.DailyChallengeAction.DRAW -> {
+                                viewModel.prepareDraw(DrawLaunchConfig())
+                                navController.navigate(Routes.DRAW)
+                            }
+                            com.example.data.model.DailyChallengeAction.COLOR -> {
+                                val blue = uiState.libraryHeroes.firstOrNull { it.id == "blue_master" }
+                                viewModel.prepareDraw(
+                                    if (blue != null) launchConfigForHero(blue, DrawingVersion.COLORING_BW)
+                                    else DrawLaunchConfig(overrideForceOutline = true, overrideVersion = DrawingVersion.COLORING_BW)
+                                )
+                                navController.navigate(Routes.DRAW)
+                            }
+                            com.example.data.model.DailyChallengeAction.ARENA -> navController.navigate(Routes.SUPERPOWER_ARENA)
+                            com.example.data.model.DailyChallengeAction.QUIZ -> navController.navigate(Routes.QUIZ)
+                            com.example.data.model.DailyChallengeAction.FUSION -> navController.navigate(Routes.FUSION_LAB)
+                            com.example.data.model.DailyChallengeAction.LESSON -> navController.navigate(Routes.VIDEO_LESSONS)
+                        }
+                    },
                     onBack = { navController.popBackStack() }
                 )
             }
@@ -673,6 +729,9 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                 GalleryScreen(
                     artworks = uiState.artworks,
                     unlockedAchievementIds = uiState.unlockedAchievementIds,
+                    savedFusions = uiState.savedFusions,
+                    onDeleteFusion = { viewModel.deleteFusion(it) },
+                    onOpenFusionLab = { navController.navigate(Routes.FUSION_LAB) },
                     onStartDrawing = {
                         viewModel.prepareDraw(DrawLaunchConfig())
                         navController.navigate(Routes.DRAW)
@@ -712,6 +771,12 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                     onMusicVolumeChange = { viewModel.setMusicVolume(it) },
                     onSfxVolumeChange = { viewModel.setSfxVolume(it) },
                     onTestSfx = { viewModel.soundEngine.playSelectHero() },
+                    onToggleAnimations = { viewModel.toggleAnimations(it) },
+                    onToggleReducedMotion = { viewModel.toggleReducedMotion(it) },
+                    onLanguageChange = { viewModel.setLanguage(it) },
+                    onDrawingSensitivityChange = { viewModel.setDrawingSensitivity(it) },
+                    onClearUniverseData = { viewModel.clearUniverseProgressOnly() },
+                    onOpenOwnerAdmin = { navController.navigate(Routes.OWNER_ADMIN) },
                     onDefaultBgChange = { viewModel.setDefaultBackground(it) },
                     onReplayTutorial = { viewModel.openTutorial() },
                     onReplayIntro = { viewModel.replayIntro() },
@@ -746,6 +811,8 @@ fun JsmdApp(viewModel: JsmdViewModel) {
             composable(Routes.VIDEO_LESSONS) {
                 VideoLessonsScreen(
                     heroes = uiState.libraryHeroes,
+                    customLessons = uiState.customLessons,
+                    onLessonPracticed = { viewModel.recordLessonPracticed() },
                     onDrawHero = { hero ->
                         viewModel.prepareDraw(launchDrawConfigForHero(hero))
                         navController.navigate(Routes.DRAW)
@@ -754,6 +821,94 @@ fun JsmdApp(viewModel: JsmdViewModel) {
                         viewModel.prepareDraw(launchConfigForHero(hero, DrawingVersion.COLORING_BW))
                         navController.navigate(Routes.DRAW)
                     },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.SUPERPOWER_ARENA) {
+                com.example.ui.screens.SuperpowerArenaScreen(
+                    heroes = uiState.libraryHeroes,
+                    animationsEnabled = uiState.settings.animationsEnabled,
+                    reducedMotion = uiState.settings.reducedMotion,
+                    arenaTestsCount = uiState.settings.arenaTestsCount,
+                    onPowerTested = { viewModel.recordArenaTest() },
+                    onPlayPowerSound = { viewModel.soundEngine.playPowerEffect() },
+                    onPlayHitSound = { viewModel.soundEngine.playArenaHit() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.FUSION_LAB) {
+                com.example.ui.screens.FusionLabScreen(
+                    heroes = uiState.libraryHeroes,
+                    savedFusions = uiState.savedFusions,
+                    animationsEnabled = uiState.settings.animationsEnabled,
+                    reducedMotion = uiState.settings.reducedMotion,
+                    onSaveFusion = { viewModel.saveFusion(it) },
+                    onDeleteFusion = { viewModel.deleteFusion(it) },
+                    onPlayFusionSound = { viewModel.soundEngine.playFusionActivate() },
+                    onPlayTestSound = { viewModel.soundEngine.playPowerEffect() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.MINI_GAMES) {
+                com.example.ui.screens.MiniGamesScreen(
+                    heroes = uiState.libraryHeroes,
+                    animationsEnabled = uiState.settings.animationsEnabled,
+                    reducedMotion = uiState.settings.reducedMotion,
+                    miniGamesPlayedCount = uiState.settings.miniGamesPlayedCount,
+                    onGameFinished = { viewModel.recordMiniGamePlayed() },
+                    onOpenQuiz = { navController.navigate(Routes.QUIZ) },
+                    onOpenDrawHero = { hero ->
+                        viewModel.prepareDraw(launchDrawConfigForHero(hero))
+                        navController.navigate(Routes.DRAW)
+                    },
+                    onOpenColorHero = { hero ->
+                        viewModel.prepareDraw(launchConfigForHero(hero, DrawingVersion.COLORING_BW))
+                        navController.navigate(Routes.DRAW)
+                    },
+                    onOpenDrawSubject = { subject ->
+                        viewModel.prepareDraw(DrawLaunchConfig(overrideForceOutline = true, initialDrawingSubject = subject))
+                        navController.navigate(Routes.DRAW)
+                    },
+                    onPlayGoodSound = { viewModel.soundEngine.playQuizCorrect() },
+                    onPlayWrongSound = { viewModel.soundEngine.playQuizWrong() },
+                    onPlayCompleteSound = { viewModel.soundEngine.playQuizComplete() },
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.ACHIEVEMENTS) {
+                com.example.ui.screens.AchievementsScreen(
+                    artworksCount = uiState.artworks.size,
+                    arenaTestsCount = uiState.settings.arenaTestsCount,
+                    fusionsCount = uiState.savedFusions.size,
+                    quizCount = uiState.quizRecords.size,
+                    miniGamesCount = uiState.settings.miniGamesPlayedCount,
+                    dailyCompletedCount = uiState.dailyCompletedIds.size,
+                    lessonsCompletedCount = uiState.settings.completedLessonsCount,
+                    secretHeroUnlocked = uiState.settings.secretHeroUnlocked,
+                    totalStars = uiState.totalStars,
+                    animationsEnabled = uiState.settings.animationsEnabled,
+                    reducedMotion = uiState.settings.reducedMotion,
+                    onBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(Routes.OWNER_ADMIN) {
+                com.example.ui.screens.OwnerAdminScreen(
+                    settings = uiState.settings,
+                    customLessons = uiState.customLessons,
+                    onUpdatePasscode = { viewModel.ownerUpdatePasscode(it) },
+                    onSaveSecretCode = { viewModel.ownerSaveSecretCode(it) },
+                    onSaveYoutubeUrl = { viewModel.ownerSaveYoutubeUrl(it) },
+                    onResetWeeklyLock = { viewModel.ownerResetWeeklyAttempt() },
+                    onResetSecretUnlock = { viewModel.ownerResetSecretUnlock() },
+                    onAddCustomLesson = { viewModel.addCustomLesson(it) },
+                    onDeleteCustomLesson = { viewModel.deleteCustomLesson(it) },
+                    onOpenCreateHero = { navController.navigate(Routes.CREATE_HERO) },
+                    onOpenHeroesManager = { navigateTopLevel(Routes.HEROES) },
                     onBack = { navController.popBackStack() }
                 )
             }

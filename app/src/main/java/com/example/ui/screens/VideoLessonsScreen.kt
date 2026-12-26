@@ -74,6 +74,8 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun VideoLessonsScreen(
     heroes: List<LibraryHero>,
+    customLessons: List<com.example.data.model.CustomVideoLesson> = emptyList(),
+    onLessonPracticed: () -> Unit = {},
     onDrawHero: (LibraryHero) -> Unit,
     onColorHero: (LibraryHero) -> Unit,
     onBack: () -> Unit,
@@ -82,12 +84,25 @@ fun VideoLessonsScreen(
     BackHandler(onBack = onBack)
     var playingLessonId by remember { mutableStateOf<String?>(null) }
     var fullscreenVideoRes by remember { mutableStateOf<Int?>(null) }
+    var fullscreenCustomUri by remember { mutableStateOf<String?>(null) }
+    var selectedCategory by remember { mutableStateOf(com.example.data.model.LessonCategory.ALL) }
 
-    val availableLessons = remember(heroes) {
-        ExtendedCatalog.videoLessons.filter { it.videoRes != null }
+    val availableLessons = remember(heroes, selectedCategory) {
+        val base = ExtendedCatalog.videoLessons.filter { it.videoRes != null }
+        if (selectedCategory == com.example.data.model.LessonCategory.ALL ||
+            selectedCategory == com.example.data.model.LessonCategory.SUPERHERO_DRAWING ||
+            selectedCategory == com.example.data.model.LessonCategory.BEGINNER
+        ) base else emptyList()
     }
-    val comingSoonHeroes = remember(heroes) {
-        heroes.filter { it.lessonVideoRes == null }
+    val filteredCustomLessons = remember(customLessons, selectedCategory) {
+        if (selectedCategory == com.example.data.model.LessonCategory.ALL) customLessons
+        else customLessons.filter { it.category.equals(selectedCategory.label, ignoreCase = true) }
+    }
+    val comingSoonHeroes = remember(heroes, selectedCategory) {
+        if (selectedCategory == com.example.data.model.LessonCategory.ALL ||
+            selectedCategory == com.example.data.model.LessonCategory.SUPERHERO_DRAWING ||
+            selectedCategory == com.example.data.model.LessonCategory.SUPERHERO_COLORING
+        ) heroes.filter { it.lessonVideoRes == null } else emptyList()
     }
 
     CosmicBackdrop(
@@ -109,19 +124,35 @@ fun VideoLessonsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
                     }
                     Column {
-                        Text("VIDEO DRAWING LESSONS", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                        Text("Step-by-step superhero tutorials", style = MaterialTheme.typography.labelSmall, color = MechaCyan)
+                        Text("VIDEO LESSONS CENTER", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        Text("Step-by-step tutorials across 7 categories", style = MaterialTheme.typography.labelSmall, color = MechaCyan)
                     }
                 }
             }
 
+            // 7 Category Filter Chips
             item {
-                Text("AVAILABLE NOW", style = MaterialTheme.typography.titleMedium, color = NeonGreen)
+                androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(com.example.data.model.LessonCategory.entries) { cat ->
+                        androidx.compose.material3.FilterChip(
+                            selected = selectedCategory == cat,
+                            onClick = { selectedCategory = cat },
+                            label = { Text(cat.label, style = MaterialTheme.typography.labelSmall) },
+                            modifier = Modifier.height(48.dp)
+                        )
+                    }
+                }
+            }
+
+            if (availableLessons.isNotEmpty() || filteredCustomLessons.isNotEmpty()) {
+                item {
+                    Text("AVAILABLE NOW", style = MaterialTheme.typography.titleMedium, color = NeonGreen)
+                }
             }
 
             items(availableLessons, key = { it.id }) { lesson ->
                 val targetHero = heroes.firstOrNull { it.id == lesson.heroId }
-                val isPlaying = playingLessonId == lesson.id && fullscreenVideoRes == null
+                val isPlaying = playingLessonId == lesson.id && fullscreenVideoRes == null && fullscreenCustomUri == null
                 GlowingCard(accentColor = MechaCyan) {
                     if (isPlaying && lesson.videoRes != null) {
                         RawVideoPlayer(
@@ -130,6 +161,7 @@ fun VideoLessonsScreen(
                             showControls = true,
                             isFullscreen = false,
                             onToggleFullscreen = { fullscreenVideoRes = lesson.videoRes },
+                            onCompleted = onLessonPracticed,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(9f / 10f)
@@ -140,7 +172,10 @@ fun VideoLessonsScreen(
                                 .fillMaxWidth()
                                 .aspectRatio(16f / 10f)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable { playingLessonId = lesson.id }
+                                .clickable {
+                                    playingLessonId = lesson.id
+                                    onLessonPracticed()
+                                }
                         ) {
                             lesson.thumbnailRes?.let { thumb ->
                                 JsmdDrawableImage(
@@ -176,7 +211,7 @@ fun VideoLessonsScreen(
                     Spacer(Modifier.height(10.dp))
                     Text(lesson.heroName, style = MaterialTheme.typography.labelLarge, color = MechaCyan)
                     Text(lesson.title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text(lesson.stepsSummary, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    Text("Steps: ${lesson.stepsSummary}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                     if (targetHero != null) {
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -205,52 +240,96 @@ fun VideoLessonsScreen(
                 }
             }
 
-            item {
-                Spacer(Modifier.height(4.dp))
-                Text("COMING SOON LESSONS", style = MaterialTheme.typography.titleMedium, color = RadiantGold)
-                Text("You can still draw and color every hero right now using their uploaded sketch!", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            // Owner-added custom lessons (real local/HTTPS URLs only)
+            items(filteredCustomLessons, key = { it.id }) { cl ->
+                val isPlaying = playingLessonId == cl.id && fullscreenCustomUri == null
+                GlowingCard(accentColor = RadiantGold) {
+                    if (isPlaying) {
+                        RawVideoPlayer(
+                            customVideoUri = cl.videoUrlOrUri,
+                            autoPlay = true,
+                            showControls = true,
+                            onToggleFullscreen = { fullscreenCustomUri = cl.videoUrlOrUri },
+                            onCompleted = onLessonPracticed,
+                            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f)
+                        )
+                    } else {
+                        Button(
+                            onClick = {
+                                playingLessonId = cl.id
+                                onLessonPracticed()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(54.dp)
+                        ) {
+                            Icon(Icons.Filled.PlayCircle, null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("PLAY: ${cl.title}")
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("${cl.category} • ${cl.difficulty}", style = MaterialTheme.typography.labelSmall, color = RadiantGold)
+                    Text(cl.title, style = MaterialTheme.typography.titleMedium, color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(cl.stepsText, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
             }
 
-            items(comingSoonHeroes, key = { "soon_${it.id}" }) { hero ->
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White.copy(alpha = 0.05f),
-                    border = BorderStroke(1.dp, hero.primaryColor.copy(alpha = 0.45f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            if (comingSoonHeroes.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("COMING SOON LESSONS", style = MaterialTheme.typography.titleMedium, color = RadiantGold)
+                    Text("More lessons can be added anytime in Owner Panel. Draw & color every hero right now using their uploaded sketch!", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                }
+
+                items(comingSoonHeroes, key = { "soon_${it.id}" }) { hero ->
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = Color.White.copy(alpha = 0.05f),
+                        border = BorderStroke(1.dp, hero.primaryColor.copy(alpha = 0.45f)),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color.White)
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            val res = hero.sketchRes ?: hero.portraitRes
-                            if (res != null) {
-                                JsmdDrawableImage(
-                                    resId = res,
-                                    contentDescription = hero.name,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize().padding(3.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White)
+                            ) {
+                                val res = hero.sketchRes ?: hero.portraitRes
+                                if (res != null) {
+                                    JsmdDrawableImage(
+                                        resId = res,
+                                        contentDescription = hero.name,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxSize().padding(3.dp)
+                                    )
+                                }
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(hero.name, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Icon(Icons.Filled.Schedule, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(14.dp))
+                                    Text("Video Lesson Coming Soon", style = MaterialTheme.typography.labelSmall, color = RadiantGold)
+                                }
+                            }
+                            IconButton(onClick = { onDrawHero(hero) }) {
+                                Icon(Icons.Filled.Draw, contentDescription = "Draw ${hero.name}", tint = MechaCyan)
+                            }
+                            IconButton(onClick = { onColorHero(hero) }) {
+                                Icon(Icons.Filled.Brush, contentDescription = "Color ${hero.name}", tint = ShadowPurple)
                             }
                         }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(hero.name, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Filled.Schedule, contentDescription = null, tint = RadiantGold, modifier = Modifier.size(14.dp))
-                                Text("Video Lesson Coming Soon", style = MaterialTheme.typography.labelSmall, color = RadiantGold)
-                            }
-                        }
-                        IconButton(onClick = { onDrawHero(hero) }) {
-                            Icon(Icons.Filled.Draw, contentDescription = "Draw ${hero.name}", tint = MechaCyan)
-                        }
-                        IconButton(onClick = { onColorHero(hero) }) {
-                            Icon(Icons.Filled.Brush, contentDescription = "Color ${hero.name}", tint = ShadowPurple)
+                    }
+                }
+            } else if (availableLessons.isEmpty() && filteredCustomLessons.isEmpty()) {
+                item {
+                    GlowingCard(accentColor = RadiantGold) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("No videos in ${selectedCategory.label} yet", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            Text("Add real local or HTTPS video tutorials in the Owner Panel under Settings, or draw this category directly in Drawing Studio!", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
                     }
                 }
@@ -258,17 +337,18 @@ fun VideoLessonsScreen(
         }
     }
 
-    if (fullscreenVideoRes != null) {
+    if (fullscreenVideoRes != null || fullscreenCustomUri != null) {
         Dialog(
-            onDismissRequest = { fullscreenVideoRes = null },
+            onDismissRequest = { fullscreenVideoRes = null; fullscreenCustomUri = null },
             properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             RawVideoPlayer(
-                videoRes = fullscreenVideoRes!!,
+                videoRes = fullscreenVideoRes,
+                customVideoUri = fullscreenCustomUri,
                 autoPlay = true,
                 showControls = true,
                 isFullscreen = true,
-                onToggleFullscreen = { fullscreenVideoRes = null },
+                onToggleFullscreen = { fullscreenVideoRes = null; fullscreenCustomUri = null },
                 modifier = Modifier.fillMaxSize().background(Color.Black)
             )
         }

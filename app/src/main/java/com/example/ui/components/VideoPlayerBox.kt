@@ -59,7 +59,8 @@ val LocalSoundEngine = staticCompositionLocalOf<SoundEngine?> { null }
  */
 @Composable
 fun RawVideoPlayer(
-    @RawRes videoRes: Int,
+    @RawRes videoRes: Int? = null,
+    customVideoUri: String? = null,
     modifier: Modifier = Modifier,
     autoPlay: Boolean = true,
     showControls: Boolean = true,
@@ -71,14 +72,20 @@ fun RawVideoPlayer(
     val soundEngine = LocalSoundEngine.current
     val currentEngine by rememberUpdatedState(soundEngine)
 
-    val videoUri = remember(videoRes, context.packageName) {
-        Uri.parse("android.resource://${context.packageName}/$videoRes")
+    val sourceKey = customVideoUri ?: videoRes?.toString() ?: ""
+    val videoUri = remember(videoRes, customVideoUri, context.packageName) {
+        when {
+            !customVideoUri.isNullOrBlank() -> Uri.parse(customVideoUri)
+            videoRes != null -> Uri.parse("android.resource://${context.packageName}/$videoRes")
+            else -> Uri.EMPTY
+        }
     }
     var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
     var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var isPlaying by remember { mutableStateOf(autoPlay) }
     var hasEnded by remember { mutableStateOf(false) }
     var reportedPlaying by remember { mutableStateOf(false) }
+    var progressFraction by remember { mutableStateOf(0f) }
 
     fun syncEngineState(playing: Boolean) {
         if (playing && !reportedPlaying) {
@@ -96,12 +103,19 @@ fun RawVideoPlayer(
         runCatching { mp?.setVolume(vol, vol) }
     }
 
-    LaunchedEffect(isPlaying) {
+    LaunchedEffect(isPlaying, videoViewRef) {
         syncEngineState(isPlaying)
         applyVideoVolume(mediaPlayerRef)
+        while (isPlaying) {
+            val v = videoViewRef
+            if (v != null && v.duration > 0) {
+                progressFraction = (v.currentPosition.toFloat() / v.duration.toFloat()).coerceIn(0f, 1f)
+            }
+            kotlinx.coroutines.delay(250L)
+        }
     }
 
-    DisposableEffect(videoRes) {
+    DisposableEffect(sourceKey) {
         onDispose {
             syncEngineState(false)
             runCatching { videoViewRef?.stopPlayback() }
@@ -118,7 +132,7 @@ fun RawVideoPlayer(
         AndroidView(
             factory = { ctx ->
                 VideoView(ctx).apply {
-                    tag = videoRes
+                    tag = sourceKey
                     setOnPreparedListener { mp ->
                         mediaPlayerRef = mp
                         mp.isLooping = false
@@ -131,6 +145,7 @@ fun RawVideoPlayer(
                     setOnCompletionListener {
                         isPlaying = false
                         hasEnded = true
+                        progressFraction = 1f
                         onCompleted?.invoke()
                     }
                     setOnErrorListener { _, _, _ ->
@@ -139,19 +154,22 @@ fun RawVideoPlayer(
                         onCompleted?.invoke()
                         true
                     }
-                    setVideoURI(videoUri)
+                    if (videoUri != Uri.EMPTY) setVideoURI(videoUri)
                     videoViewRef = this
                 }
             },
             update = { view ->
                 applyVideoVolume(mediaPlayerRef)
-                if (view.tag != videoRes) {
-                    view.tag = videoRes
+                if (view.tag != sourceKey) {
+                    view.tag = sourceKey
                     hasEnded = false
-                    view.setVideoURI(videoUri)
-                    if (autoPlay) {
-                        view.start()
-                        isPlaying = true
+                    progressFraction = 0f
+                    if (videoUri != Uri.EMPTY) {
+                        view.setVideoURI(videoUri)
+                        if (autoPlay) {
+                            view.start()
+                            isPlaying = true
+                        }
                     }
                 }
             },
@@ -166,6 +184,7 @@ fun RawVideoPlayer(
                         if (hasEnded) {
                             v.seekTo(0)
                             hasEnded = false
+                            progressFraction = 0f
                         }
                         v.start()
                         isPlaying = true
@@ -174,71 +193,84 @@ fun RawVideoPlayer(
         )
 
         if (showControls) {
-            Row(
+            androidx.compose.foundation.layout.Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                    .background(Color.Black.copy(alpha = 0.62f))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Surface(shape = CircleShape, color = ElectricBlue.copy(alpha = 0.9f)) {
-                        IconButton(
-                            onClick = {
-                                val v = videoViewRef ?: return@IconButton
-                                if (v.isPlaying) {
-                                    v.pause()
-                                    isPlaying = false
-                                } else {
-                                    if (hasEnded) {
-                                        v.seekTo(0)
-                                        hasEnded = false
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { progressFraction },
+                    color = MechaCyan,
+                    trackColor = Color.White.copy(alpha = 0.2f),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Surface(shape = CircleShape, color = ElectricBlue.copy(alpha = 0.9f)) {
+                            IconButton(
+                                onClick = {
+                                    val v = videoViewRef ?: return@IconButton
+                                    if (v.isPlaying) {
+                                        v.pause()
+                                        isPlaying = false
+                                    } else {
+                                        if (hasEnded) {
+                                            v.seekTo(0)
+                                            hasEnded = false
+                                            progressFraction = 0f
+                                        }
+                                        v.start()
+                                        isPlaying = true
                                     }
+                                },
+                                modifier = Modifier.testTag("video_play_pause_btn")
+                            ) {
+                                Icon(
+                                    imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause video" else "Play video",
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = CosmicSurface.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, MechaCyan.copy(alpha = 0.6f))
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val v = videoViewRef ?: return@IconButton
+                                    hasEnded = false
+                                    progressFraction = 0f
+                                    v.seekTo(0)
                                     v.start()
                                     isPlaying = true
-                                }
-                            },
-                            modifier = Modifier.testTag("video_play_pause_btn")
+                                },
+                                modifier = Modifier.testTag("video_replay_btn")
+                            ) {
+                                Icon(Icons.Filled.Replay, contentDescription = "Replay video", tint = MechaCyan)
+                            }
+                        }
+                    }
+                    if (onToggleFullscreen != null) {
+                        IconButton(
+                            onClick = onToggleFullscreen,
+                            modifier = Modifier.testTag("video_fullscreen_btn")
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause video" else "Play video",
-                                tint = Color.White
+                                imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                                contentDescription = if (isFullscreen) "Exit fullscreen" else "Fullscreen",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = CosmicSurface.copy(alpha = 0.85f),
-                        border = BorderStroke(1.dp, MechaCyan.copy(alpha = 0.6f))
-                    ) {
-                        IconButton(
-                            onClick = {
-                                val v = videoViewRef ?: return@IconButton
-                                hasEnded = false
-                                v.seekTo(0)
-                                v.start()
-                                isPlaying = true
-                            },
-                            modifier = Modifier.testTag("video_replay_btn")
-                        ) {
-                            Icon(Icons.Filled.Replay, contentDescription = "Replay video", tint = MechaCyan)
-                        }
-                    }
-                }
-                if (onToggleFullscreen != null) {
-                    IconButton(
-                        onClick = onToggleFullscreen,
-                        modifier = Modifier.testTag("video_fullscreen_btn")
-                    ) {
-                        Icon(
-                            imageVector = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                            contentDescription = if (isFullscreen) "Exit fullscreen" else "Fullscreen",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp)
-                        )
                     }
                 }
             }

@@ -1,8 +1,8 @@
 <resources>
-    <string name="app_name">JNSP Mysterious Drawing</string>
+    <string name="app_name">JNSP Mysterious Universe</string>
     <string name="app_short_name">JSMD</string>
     <string name="brand_name">JNSP GAMES &amp; ADVENTURES</string>
-    <string name="home_subtitle">YOUR SUPERHERO ART ADVENTURE!</string>
+    <string name="home_subtitle">DRAW • COLOR • FUSE • PLAY • EXPLORE!</string>
     <string name="nav_home">HOME</string>
     <string name="nav_draw">DRAW</string>
     <string name="nav_heroes">HEROES</string>

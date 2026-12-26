@@ -56,8 +56,10 @@ import com.example.ui.theme.TextSecondary
 @Composable
 fun MissionsScreen(
     completedMissionIds: Set<String>,
+    dailyCompletedIds: Set<String> = emptySet(),
     totalStars: Int,
     onStartMission: (AdventureMission) -> Unit,
+    onStartDailyChallenge: (com.example.data.model.DailyChallengeAction) -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -83,7 +85,7 @@ fun MissionsScreen(
                     IconButton(onClick = onBack, modifier = Modifier.testTag("missions_back_btn")) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = Color.White)
                     }
-                    Text("ADVENTURE MISSIONS", style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Text("MISSIONS & CHALLENGES", style = MaterialTheme.typography.titleLarge, color = Color.White)
                 }
                 StarCounterPill(stars = totalStars)
             }
@@ -125,6 +127,42 @@ fun MissionsScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
+                item {
+                    Text("TODAY'S DAILY CHALLENGES", style = MaterialTheme.typography.titleMedium, color = MechaCyan, fontWeight = FontWeight.Bold)
+                }
+                items(com.example.data.model.UniverseCatalog.dailyMissions, key = { it.id }) { dm ->
+                    val done = dailyCompletedIds.contains(dm.id)
+                    GlowingCard(accentColor = if (done) NeonGreen else MechaCyan) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(dm.title, style = MaterialTheme.typography.titleSmall, color = Color.White, fontWeight = FontWeight.Bold)
+                                    if (done) Icon(Icons.Filled.CheckCircle, null, tint = NeonGreen, modifier = Modifier.size(16.dp))
+                                }
+                                Text(dm.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                Text("+${dm.starsReward} Stars", style = MaterialTheme.typography.labelSmall, color = RadiantGold)
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Button(
+                                onClick = { onStartDailyChallenge(dm.action) },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (done) NeonGreen else MechaCyan,
+                                    contentColor = Color(0xFF041426)
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.height(48.dp)
+                            ) { Text(if (done) "DONE" else "GO", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+                item {
+                    Spacer(Modifier.height(4.dp))
+                    Text("ADVENTURE MISSIONS", style = MaterialTheme.typography.titleMedium, color = RadiantGold, fontWeight = FontWeight.Bold)
+                }
                 items(JnspCatalog.missions, key = { it.id }) { mission ->
                     val hero = JnspCatalog.hero(mission.heroId)
                     val isDone = completedMissionIds.contains(mission.id)

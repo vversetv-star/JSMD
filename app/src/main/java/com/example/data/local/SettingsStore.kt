@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -32,7 +33,19 @@ data class AppSettings(
     val secretCode: String = DEFAULT_SECRET_CODE,
     val secretLastAttemptWeek: String = "",
     val secretLastAttemptTime: Long = 0L,
-    val youtubeChannelUrl: String = DEFAULT_YOUTUBE_URL
+    val youtubeChannelUrl: String = DEFAULT_YOUTUBE_URL,
+    // Mega Universe additions (all default safely so existing data stays untouched)
+    val ownerPasscode: String = DEFAULT_OWNER_PASSCODE,
+    val animationsEnabled: Boolean = true,
+    val reducedMotion: Boolean = false,
+    val languageCode: String = "en",
+    val drawingSensitivity: Float = 1.0f,
+    val savedFusionsJson: String = "[]",
+    val customLessonsJson: String = "[]",
+    val arenaTestsCount: Int = 0,
+    val miniGamesPlayedCount: Int = 0,
+    val dailyCompletedKeysJson: String = "[]",
+    val completedLessonsCount: Int = 0
 )
 
 object WeeklyAttemptPolicy {
@@ -52,6 +65,17 @@ object WeeklyAttemptPolicy {
             else -> year
         }
         return String.format(Locale.US, "%04d-W%02d", adjustedYear, week)
+    }
+
+    fun currentDayKey(nowMillis: Long = System.currentTimeMillis()): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        return String.format(
+            Locale.US,
+            "%04d-%02d-%02d",
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH)
+        )
     }
 
     fun canAttemptThisWeek(lastAttemptWeek: String, nowMillis: Long = System.currentTimeMillis()): Boolean {
@@ -101,6 +125,18 @@ class SettingsStore(private val context: Context) {
         val SECRET_LAST_WEEK = stringPreferencesKey("secret_last_attempt_week_v1")
         val SECRET_LAST_TIME = longPreferencesKey("secret_last_attempt_time_v1")
         val YOUTUBE_URL = stringPreferencesKey("youtube_channel_url_v1")
+        // Mega Universe additions
+        val OWNER_PASSCODE = stringPreferencesKey("owner_passcode_v1")
+        val ANIMATIONS_ENABLED = booleanPreferencesKey("animations_enabled_v1")
+        val REDUCED_MOTION = booleanPreferencesKey("reduced_motion_v1")
+        val LANGUAGE_CODE = stringPreferencesKey("language_code_v1")
+        val DRAWING_SENSITIVITY = floatPreferencesKey("drawing_sensitivity_v1")
+        val SAVED_FUSIONS_JSON = stringPreferencesKey("saved_fusions_json_v1")
+        val CUSTOM_LESSONS_JSON = stringPreferencesKey("custom_lessons_json_v1")
+        val ARENA_TESTS_COUNT = intPreferencesKey("arena_tests_count_v1")
+        val MINI_GAMES_COUNT = intPreferencesKey("mini_games_played_v1")
+        val DAILY_COMPLETED_JSON = stringPreferencesKey("daily_completed_keys_v1")
+        val COMPLETED_LESSONS_COUNT = intPreferencesKey("completed_lessons_count_v1")
     }
 
     val settingsFlow: Flow<AppSettings> = context.jsmdDataStore.data.map { prefs ->
@@ -117,7 +153,18 @@ class SettingsStore(private val context: Context) {
             secretCode = prefs[Keys.SECRET_CODE]?.takeIf { it.isNotBlank() } ?: DEFAULT_SECRET_CODE,
             secretLastAttemptWeek = prefs[Keys.SECRET_LAST_WEEK] ?: "",
             secretLastAttemptTime = prefs[Keys.SECRET_LAST_TIME] ?: 0L,
-            youtubeChannelUrl = prefs[Keys.YOUTUBE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_YOUTUBE_URL
+            youtubeChannelUrl = prefs[Keys.YOUTUBE_URL]?.takeIf { it.isNotBlank() } ?: DEFAULT_YOUTUBE_URL,
+            ownerPasscode = prefs[Keys.OWNER_PASSCODE]?.takeIf { it.isNotBlank() } ?: DEFAULT_OWNER_PASSCODE,
+            animationsEnabled = prefs[Keys.ANIMATIONS_ENABLED] ?: true,
+            reducedMotion = prefs[Keys.REDUCED_MOTION] ?: false,
+            languageCode = prefs[Keys.LANGUAGE_CODE]?.takeIf { it.isNotBlank() } ?: "en",
+            drawingSensitivity = (prefs[Keys.DRAWING_SENSITIVITY] ?: 1.0f).coerceIn(0.6f, 1.8f),
+            savedFusionsJson = prefs[Keys.SAVED_FUSIONS_JSON] ?: "[]",
+            customLessonsJson = prefs[Keys.CUSTOM_LESSONS_JSON] ?: "[]",
+            arenaTestsCount = prefs[Keys.ARENA_TESTS_COUNT] ?: 0,
+            miniGamesPlayedCount = prefs[Keys.MINI_GAMES_COUNT] ?: 0,
+            dailyCompletedKeysJson = prefs[Keys.DAILY_COMPLETED_JSON] ?: "[]",
+            completedLessonsCount = prefs[Keys.COMPLETED_LESSONS_COUNT] ?: 0
         )
     }
 
@@ -147,6 +194,63 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDefaultBackground(bg: CanvasBackground) {
         context.jsmdDataStore.edit { it[Keys.DEFAULT_BG] = bg.name }
+    }
+
+    suspend fun setAnimationsEnabled(enabled: Boolean) {
+        context.jsmdDataStore.edit { it[Keys.ANIMATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setReducedMotion(enabled: Boolean) {
+        context.jsmdDataStore.edit { it[Keys.REDUCED_MOTION] = enabled }
+    }
+
+    suspend fun setLanguageCode(code: String) {
+        context.jsmdDataStore.edit { it[Keys.LANGUAGE_CODE] = code }
+    }
+
+    suspend fun setDrawingSensitivity(value: Float) {
+        context.jsmdDataStore.edit { it[Keys.DRAWING_SENSITIVITY] = value.coerceIn(0.6f, 1.8f) }
+    }
+
+    suspend fun setOwnerPasscode(passcode: String) {
+        val clean = passcode.trim()
+        if (clean.length >= 4) {
+            context.jsmdDataStore.edit { it[Keys.OWNER_PASSCODE] = clean }
+        }
+    }
+
+    suspend fun setSavedFusionsJson(json: String) {
+        context.jsmdDataStore.edit { it[Keys.SAVED_FUSIONS_JSON] = json }
+    }
+
+    suspend fun setCustomLessonsJson(json: String) {
+        context.jsmdDataStore.edit { it[Keys.CUSTOM_LESSONS_JSON] = json }
+    }
+
+    suspend fun incrementArenaTests() {
+        context.jsmdDataStore.edit { it[Keys.ARENA_TESTS_COUNT] = (it[Keys.ARENA_TESTS_COUNT] ?: 0) + 1 }
+    }
+
+    suspend fun incrementMiniGamesPlayed() {
+        context.jsmdDataStore.edit { it[Keys.MINI_GAMES_COUNT] = (it[Keys.MINI_GAMES_COUNT] ?: 0) + 1 }
+    }
+
+    suspend fun incrementCompletedLessons() {
+        context.jsmdDataStore.edit { it[Keys.COMPLETED_LESSONS_COUNT] = (it[Keys.COMPLETED_LESSONS_COUNT] ?: 0) + 1 }
+    }
+
+    suspend fun setDailyCompletedKeysJson(json: String) {
+        context.jsmdDataStore.edit { it[Keys.DAILY_COMPLETED_JSON] = json }
+    }
+
+    suspend fun clearUniverseProgressOnly() {
+        context.jsmdDataStore.edit {
+            it[Keys.SAVED_FUSIONS_JSON] = "[]"
+            it[Keys.ARENA_TESTS_COUNT] = 0
+            it[Keys.MINI_GAMES_COUNT] = 0
+            it[Keys.DAILY_COMPLETED_JSON] = "[]"
+            it[Keys.COMPLETED_LESSONS_COUNT] = 0
+        }
     }
 
     suspend fun unlockSecretHero() {

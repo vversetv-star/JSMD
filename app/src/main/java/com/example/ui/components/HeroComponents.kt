@@ -71,16 +71,22 @@ import kotlin.math.sin
 fun CosmicBackdrop(
     accentPrimary: Color = ElectricBlue,
     accentSecondary: Color = ShadowPurple,
+    animate: Boolean = true,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val transition = rememberInfiniteTransition(label = "cosmic_bg")
-    val phase by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2f * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
-        label = "phase"
-    )
+    val phase = if (animate) {
+        val transition = rememberInfiniteTransition(label = "cosmic_bg")
+        val animated by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2f * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(14000, easing = LinearEasing), RepeatMode.Restart),
+            label = "phase"
+        )
+        animated
+    } else {
+        0f
+    }
     val stars = remember {
         List(42) { i ->
             val fx = ((i * 73 + 17) % 100) / 100f

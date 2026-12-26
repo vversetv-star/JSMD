@@ -59,7 +59,8 @@ data class DrawLaunchConfig(
     val overrideForceOutline: Boolean? = null,
     val overrideIsPreMadeOutline: Boolean = false,
     val referenceSketchRes: Int? = null,
-    val startInDrawReferenceMode: Boolean = false
+    val startInDrawReferenceMode: Boolean = false,
+    val initialDrawingSubject: com.example.data.model.DrawingSubject? = null
 )
 
 data class JsmdUiState(
@@ -69,6 +70,9 @@ data class JsmdUiState(
     val customizations: Map<String, HeroCustomizationEntity> = emptyMap(),
     val libraryHeroes: List<LibraryHero> = ExtendedCatalog.baseLibraryHeroes,
     val quizRecords: List<QuizRecordEntity> = emptyList(),
+    val savedFusions: List<com.example.data.model.SavedFusion> = emptyList(),
+    val customLessons: List<com.example.data.model.CustomVideoLesson> = emptyList(),
+    val dailyCompletedIds: Set<String> = emptySet(),
     val settings: AppSettings = AppSettings(),
     val totalStars: Int = 0
 )
@@ -152,6 +156,14 @@ class JsmdViewModel(application: Application) : AndroidViewModel(application) {
             customs = ext.second,
             includeSecretHero = core.settings.secretHeroUnlocked
         )
+        val todayKey = WeeklyAttemptPolicy.currentDayKey()
+        val allDailyKeys = com.example.data.model.UniverseCatalog.parseDailyKeys(core.settings.dailyCompletedKeysJson)
+        val todayDone = allDailyKeys.filter { it.startsWith("$todayKey:") }.map { it.substringAfter(":") }.toSet()
+        val dailyBonusStars = todayDone.sumOf { did ->
+            com.example.data.model.UniverseCatalog.dailyMissions.firstOrNull { it.id == did }?.starsReward ?: 0
+        }
+        val fusions = com.example.data.model.FusionEngine.fromJson(core.settings.savedFusionsJson)
+        val lessons = com.example.data.model.CustomLessonCodec.fromJson(core.settings.customLessonsJson)
         JsmdUiState(
             artworks = core.artworks,
             completedMissionIds = completedIds,
@@ -159,8 +171,11 @@ class JsmdViewModel(application: Application) : AndroidViewModel(application) {
             customizations = core.customs.associateBy { it.heroId },
             libraryHeroes = mergedHeroes,
             quizRecords = ext.third,
+            savedFusions = fusions,
+            customLessons = lessons,
+            dailyCompletedIds = todayDone,
             settings = core.settings,
-            totalStars = missionStars + badgeStars
+            totalStars = missionStars + badgeStars + dailyBonusStars
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), JsmdUiState())
 
@@ -231,6 +246,7 @@ class JsmdViewModel(application: Application) : AndroidViewModel(application) {
             )
             bitmap.recycle()
             soundEngine.playSaveArtwork()
+            markDailyCompleted("daily_draw")
             _drawLaunch.value = _drawLaunch.value.copy(editingArtworkId = savedId)
             _events.emit(JsmdEvent.Toast("Saved \"$title\" to My Art Gallery!"))
         }
@@ -390,6 +406,7 @@ class JsmdViewModel(application: Application) : AndroidViewModel(application) {
     fun recordQuizResult(difficulty: QuizDifficulty, score: Int, total: Int) {
         viewModelScope.launch {
             repository.recordQuizResult(difficulty.label, score, total)
+            markDailyCompleted("daily_quiz")
             soundEngine.playQuizComplete()
             _events.emit(JsmdEvent.Toast("Quiz finished: $score / $total!"))
         }
@@ -499,6 +516,116 @@ class JsmdViewModel(application: Application) : AndroidViewModel(application) {
             settingsStore.resetSecretHeroUnlock()
             soundEngine.playClick()
             _events.emit(JsmdEvent.Toast("Secret Hero locked again."))
+        }
+    }
+
+    // --- MEGA UNIVERSE ACTIONS ---
+
+    private fun markDailyCompleted(missionId: String) {
+        viewModelScope.launch {
+            val s = settingsStore.settingsFlow.first()
+            val key = "${WeeklyAttemptPolicy.currentDayKey()}:$missionId"
+            val current = com.example.data.model.UniverseCatalog.parseDailyKeys(s.dailyCompletedKeysJson)
+            if (key !in current) {
+                settingsStore.setDailyCompletedKeysJson(
+                    com.example.data.model.UniverseCatalog.encodeDailyKeys(current + key)
+                )
+            }
+        }
+    }
+
+    fun saveFusion(fusion: com.example.data.model.SavedFusion) {
+        viewModelScope.launch {
+            val s = settingsStore.settingsFlow.first()
+            val list = com.example.data.model.FusionEngine.fromJson(s.savedFusionsJson).toMutableList()
+            list.removeAll { it.id == fusion.id }
+            list.add(0, fusion)
+            settingsStore.setSavedFusionsJson(com.example.data.model.FusionEngine.toJson(list))
+            markDailyCompleted("daily_fusion")
+            soundEngine.playMissionReward()
+            _events.emit(JsmdEvent.Toast("Saved fusion hero: ${fusion.name}!"))
+        }
+    }
+
+    fun deleteFusion(fusionId: String) {
+        viewModelScope.launch {
+            val s = settingsStore.settingsFlow.first()
+            val updated = com.example.data.model.FusionEngine.fromJson(s.savedFusionsJson).filterNot { it.id == fusionId }
+            settingsStore.setSavedFusionsJson(com.example.data.model.FusionEngine.toJson(updated))
+            soundEngine.playClick()
+        }
+    }
+
+    fun recordArenaTest() {
+        viewModelScope.launch {
+            settingsStore.incrementArenaTests()
+            markDailyCompleted("daily_arena")
+        }
+    }
+
+    fun recordMiniGamePlayed() {
+        viewModelScope.launch { settingsStore.incrementMiniGamesPlayed() }
+    }
+
+    fun recordLessonPracticed() {
+        viewModelScope.launch {
+            settingsStore.incrementCompletedLessons()
+            markDailyCompleted("daily_lesson")
+        }
+    }
+
+    fun addCustomLesson(lesson: com.example.data.model.CustomVideoLesson) {
+        viewModelScope.launch {
+            val s = settingsStore.settingsFlow.first()
+            val list = com.example.data.model.CustomLessonCodec.fromJson(s.customLessonsJson).toMutableList()
+            list.add(0, lesson)
+            settingsStore.setCustomLessonsJson(com.example.data.model.CustomLessonCodec.toJson(list))
+            soundEngine.playSuccess()
+            _events.emit(JsmdEvent.Toast("Published video lesson: ${lesson.title}"))
+        }
+    }
+
+    fun deleteCustomLesson(lessonId: String) {
+        viewModelScope.launch {
+            val s = settingsStore.settingsFlow.first()
+            val updated = com.example.data.model.CustomLessonCodec.fromJson(s.customLessonsJson).filterNot { it.id == lessonId }
+            settingsStore.setCustomLessonsJson(com.example.data.model.CustomLessonCodec.toJson(updated))
+            soundEngine.playClick()
+        }
+    }
+
+    fun toggleAnimations(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setAnimationsEnabled(enabled) }
+    }
+
+    fun toggleReducedMotion(enabled: Boolean) {
+        viewModelScope.launch { settingsStore.setReducedMotion(enabled) }
+    }
+
+    fun setLanguage(code: String) {
+        viewModelScope.launch {
+            settingsStore.setLanguageCode(code)
+            _events.emit(JsmdEvent.Toast(if (code == "ur") "Roman Urdu preference saved!" else "English language saved!"))
+        }
+    }
+
+    fun setDrawingSensitivity(value: Float) {
+        viewModelScope.launch { settingsStore.setDrawingSensitivity(value) }
+    }
+
+    fun ownerUpdatePasscode(newPass: String) {
+        viewModelScope.launch {
+            settingsStore.setOwnerPasscode(newPass)
+            soundEngine.playSuccess()
+            _events.emit(JsmdEvent.Toast("Owner passcode updated!"))
+        }
+    }
+
+    fun clearUniverseProgressOnly() {
+        viewModelScope.launch {
+            settingsStore.clearUniverseProgressOnly()
+            soundEngine.playClick()
+            _events.emit(JsmdEvent.Toast("Fusions & mini-game progress reset. Artworks preserved!"))
         }
     }
 
